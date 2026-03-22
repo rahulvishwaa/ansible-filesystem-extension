@@ -1,0 +1,33 @@
+---
+- name: Extend Filesystem with Automatic Disk Addition
+  hosts: "{{ target_server }}"
+  become: yes
+  gather_facts: yes
+  vars_prompt:
+    - name: "target_server"
+      prompt: "Enter the target server hostname/IP"
+      private: no
+    - name: "vcenter_server"
+      prompt: "Enter vCenter Server"
+      private: no
+    - name: "vcenter_user"
+      prompt: "Enter vCenter Username"
+      private: no
+      default: "root"
+    - name: "vcenter_pass"
+      prompt: "Enter vCenter Password"
+      private: no
+    - name: "filesystem_name"
+      prompt: "Enter the filesystem path (e.g., /data)"
+      private: no
+    - name: "extend_size"
+      prompt: "Enter the size to extend (in GB)"
+      private: no
+
+  roles:
+    - check_filesystem
+    - check_vg_space
+    - role: add_disk
+      when: vg_space_insufficient | default(false)
+    - role: extend_lv
+      when: can_extend | default(false)

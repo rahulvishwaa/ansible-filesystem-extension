@@ -1,0 +1,13 @@
+---
+# vars file for add_disk
+
+# Production vCenter servers
+prod_vcenters:
+  - "10.0.0.1"
+  - "10.0.0.2"
+  - "10.0.0.3"
+
+# Non-Production vCenter servers
+nonprod_vcenters:
+  - "10.0.1.1"
+  - "10.0.1.2"

@@ -1,0 +1,25 @@
+---
+- name: Get current LV size
+  shell: "/usr/sbin/lvdisplay {{ lv_path }} | grep 'LV Size' | awk '{print $3, $4}'"
+  register: lv_size_before
+  changed_when: false
+
+
+- name : Extend LV and resize filesystem
+  shell : "/usr/sbin/lvextend -L +{{ extend_size }}G {{ lv_path }} -r"
+  args:
+    warn : false
+
+- name: Get final filesystem size
+  shell: "df -h {{ filesystem_name }} | tail -1"
+  register: fs_final
+  changed_when: false
+
+- name: Display completion summary
+  debug:
+    msg:
+      - "✓ Extension completed successfully!"
+      - "Before: {{ lv_size_before.stdout }}"
+      - "Extended by: {{ extend_size }} GB"
+      - "Final: {{ fs_final.stdout }}"
+

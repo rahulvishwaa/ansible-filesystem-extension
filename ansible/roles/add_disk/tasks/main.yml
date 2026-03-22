@@ -1,0 +1,54 @@
+---
+- name: Set disk size for new disk
+  set_fact:
+    disk_size_gb: "{{ extend_size if extend_size|int > 50 else 50 }}"
+
+- name: Set vCenter password based on environment
+  set_fact:
+    vcenter_pass: "{{ prod_vcenter_pass if vcenter_server in prod_vcenters else nonprod_vcenter_pass }}"
+  no_log: true
+
+- name: Add disk via PowerCLI
+  delegate_to: localhost
+  environment:
+    VCENTER_PASS: "{{ vcenter_pass }}"       
+  command: >
+    sudo -u your_user /usr/bin/pwsh -ExecutionPolicy Bypass -File /path/to/diskadd.ps1
+    -vCenter "{{ vcenter_server }}"
+    -User "{{ vcenter_user }}"
+    -Password "$VCENTER_PASS"
+    -VMName "{{ inventory_hostname }}"
+    -DiskSizeGB "{{ disk_size_gb }}"
+  register: powercli_output
+  failed_when: "'Successfully added' not in powercli_output.stdout"
+
+- name: Rescan SCSI bus and wait
+  shell: "for host in /sys/class/scsi_host/host*; do echo '- - -' > $host/scan; done; sleep 10"
+  changed_when: true
+
+- name: Identify new disk
+  shell: "lsblk -d -n -o NAME,SIZE | grep -E '^sd|^nvme'"
+  register: disk_list_after
+  changed_when: false
+
+- name: Set new disk name
+  set_fact:
+    new_disk_name: "/dev/{{ (disk_list_after.stdout_lines | difference(disks_before) | first).split()[0] }}"
+
+- name: Display new disk
+  debug:
+    msg: "New disk: {{ new_disk_name }}"
+
+- name: Create PV and extend VG
+  shell: |
+    /usr/sbin/pvcreate {{ new_disk_name }}
+    /usr/sbin/vgextend {{ vg_name }} {{ new_disk_name }}
+  register: pv_vg_result
+
+- name: Display result
+  debug:
+    msg: "{{ pv_vg_result.stdout_lines }}"
+
+- name: Enable extension
+  set_fact:
+    can_extend: true

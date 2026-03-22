@@ -1,0 +1,31 @@
+
+- name: Check if filesystem is mounted
+  shell: "mount | awk '{print $3}' | grep -w {{ filesystem_name }}"
+  register: mount_check
+  changed_when: false
+  ignore_errors: true
+
+- name: Fail if filesystem is not mounted
+  fail:
+    msg: "Filesystem {{ filesystem_name }} is not present or not mounted"
+  when: mount_check.rc != 0
+
+- name: Get LV path for mounted filesystem
+  shell: "df {{ filesystem_name }} | tail -1 | awk '{print $1}'"
+  register: lv_path_result
+  changed_when: false
+
+- name: Get VG name from LV
+  shell: "/usr/sbin/lvdisplay {{ lv_path_result.stdout }} | grep 'VG Name' | awk '{print $3}'"
+  register: vg_name_result
+  changed_when: false
+
+- name: Set filesystem facts
+  set_fact:
+    lv_path: "{{ lv_path_result.stdout }}"
+    vg_name: "{{ vg_name_result.stdout }}"
+
+- name: Display filesystem information
+  debug:
+    msg: "FS: {{ filesystem_name }} | LV: {{ lv_path }} | VG: {{ vg_name }} | Size: {{ extend_size }}GB"
+

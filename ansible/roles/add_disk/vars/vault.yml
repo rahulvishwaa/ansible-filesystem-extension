@@ -1,0 +1,6 @@
+---
+# Production vCenter password
+prod_vcenter_pass: "prod_VC_password"
+
+# Non-Production vCenter password
+nonprod_vcenter_pass: "nonprod_VC_password"

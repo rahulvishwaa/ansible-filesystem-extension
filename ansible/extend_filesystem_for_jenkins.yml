@@ -1,0 +1,21 @@
+- name: Extend Filesystem on Target
+  hosts: all
+  become: yes
+  gather_facts: yes
+  vars_files : 
+    - "{{ playbook_dir }}/roles/add_disk/vars/vault.yml"
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+    vcenter_user: "root"
+#    vcenter_pass: "{{ vcenter_pass }}"
+    vcenter_server: "{{ vcenter_server }}"
+    filesystem_name: "{{ filesystem_name }}"
+    extend_size: "{{ extend_size }}"
+
+  roles:
+    - check_filesystem
+    - check_vg_space
+    - role: add_disk
+      when: vg_space_insufficient | default(false)
+    - role: extend_lv
+      when: can_extend | default(false)

@@ -1,0 +1,98 @@
+pipeline {
+    agent any
+
+    parameters {
+        string(name: 'TARGET_SERVER', description: 'Target server hostname/IP')
+        string(name: 'VCENTER_SERVER', description: 'vCenter Server IP')
+        string(name: 'FILESYSTEM_NAME', description: 'Filesystem path (e.g., /data)')
+        string(name: 'EXTEND_SIZE', description: 'Size to extend in GB')
+        string(name: 'NOTIFY_EMAIL', description: 'Email address for notification')
+    }
+
+    environment {
+        ANSIBLE_DIR = "${WORKSPACE}/ansible"
+        VAULT_PASS  = credentials('ansible-vault-pass')
+    }
+
+    stages {
+        stage('Determine Environment') {
+            steps {
+                script {
+                    def prodVcenters = ['10.0.0.1', '10.0.0.2', '10.0.0.3']
+                    env.ENVIRONMENT = prodVcenters.contains(params.VCENTER_SERVER) ? 'PRODUCTION' : 'NON-PRODUCTION'
+                }
+            }
+        }
+
+        stage('Approval') {
+            steps {
+                script {
+                    def approvalMsg = """
+                    |=========================================
+                    | Filesystem Extension Request
+                    |=========================================
+                    | Server      : ${params.TARGET_SERVER}
+                    | Filesystem  : ${params.FILESYSTEM_NAME}
+                    | Extend Size : ${params.EXTEND_SIZE} GB
+                    | vCenter     : ${params.VCENTER_SERVER}
+                    | Environment : ${env.ENVIRONMENT}
+                    |=========================================
+                    """.stripMargin()
+
+                    input message: approvalMsg, ok: 'Approve & Proceed'
+                }
+            }
+        }
+
+        stage('Extend Filesystem') {
+            steps {
+                ansiblePlaybook(
+                    playbook: "${ANSIBLE_DIR}/extend_filesystem_for_jenkins.yml",
+                    inventory: "${params.TARGET_SERVER},",
+                    extras: "-e target_server=${params.TARGET_SERVER} -e vcenter_server=${params.VCENTER_SERVER} -e filesystem_name=${params.FILESYSTEM_NAME} -e extend_size=${params.EXTEND_SIZE} --vault-password-file ${VAULT_PASS}",
+                    colorized: true
+                )
+            }
+        }
+    }
+
+    post {
+        success {
+            emailext(
+                to: "${params.NOTIFY_EMAIL}",
+                subject: "SUCCESS: Filesystem Extension on ${params.TARGET_SERVER}",
+                body: """
+                    <h2 style="color: green;">Filesystem Extension Completed Successfully</h2>
+                    <table border="1" cellpadding="8" cellspacing="0">
+                        <tr><td><b>Server</b></td><td>${params.TARGET_SERVER}</td></tr>
+                        <tr><td><b>Filesystem</b></td><td>${params.FILESYSTEM_NAME}</td></tr>
+                        <tr><td><b>Extended By</b></td><td>${params.EXTEND_SIZE} GB</td></tr>
+                        <tr><td><b>vCenter</b></td><td>${params.VCENTER_SERVER}</td></tr>
+                        <tr><td><b>Environment</b></td><td>${env.ENVIRONMENT}</td></tr>
+                        <tr><td><b>Build</b></td><td>${env.BUILD_URL}</td></tr>
+                    </table>
+                """,
+                mimeType: 'text/html'
+            )
+        }
+        failure {
+            emailext(
+                to: "${params.NOTIFY_EMAIL}",
+                subject: "FAILED: Filesystem Extension on ${params.TARGET_SERVER}",
+                body: """
+                    <h2 style="color: red;">Filesystem Extension Failed</h2>
+                    <table border="1" cellpadding="8" cellspacing="0">
+                        <tr><td><b>Server</b></td><td>${params.TARGET_SERVER}</td></tr>
+                        <tr><td><b>Filesystem</b></td><td>${params.FILESYSTEM_NAME}</td></tr>
+                        <tr><td><b>Requested Size</b></td><td>${params.EXTEND_SIZE} GB</td></tr>
+                        <tr><td><b>vCenter</b></td><td>${params.VCENTER_SERVER}</td></tr>
+                        <tr><td><b>Environment</b></td><td>${env.ENVIRONMENT}</td></tr>
+                        <tr><td><b>Build Log</b></td><td>${env.BUILD_URL}console</td></tr>
+                    </table>
+                    <p>Please check the <a href="${env.BUILD_URL}console">build log</a> for details.</p>
+                """,
+                mimeType: 'text/html'
+            )
+        }
+    }
+}

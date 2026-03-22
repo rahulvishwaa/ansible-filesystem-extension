@@ -1,0 +1,33 @@
+
+---
+
+    - name: Check whereis for vgs command
+      shell: "whereis vgs"
+      register: vgs_command_out
+
+    - name: Get VG free space
+      shell: "{{ vgs_command_out.stdout_lines[0].split()[1] }} --units g --noheadings -o vg_free {{ vg_name }} | awk '{print $1}' | sed 's/g//'"
+      register: vg_free_space_result
+      changed_when: false
+
+    - name: Check space and set flags
+      set_fact:
+        vg_free_space_gb: "{{ vg_free_space_result.stdout | float }}"
+        vg_space_insufficient: "{{ vg_free_space_result.stdout | float < extend_size | float }}"
+        can_extend: "{{ vg_free_space_result.stdout | float >= extend_size | float }}"
+
+    - name: Display space status
+      debug:
+        msg: "VG {{ vg_name }}: {{ vg_free_space_gb }}GB free, {{ extend_size }}GB required - {{ 'INSUFFICIENT' if vg_space_insufficient else 'SUFFICIENT' }}"
+
+    - name: Collect current disks before addition
+      shell: "lsblk -d -n -o NAME,SIZE | grep -E '^sd|^nvme'"
+      register: disk_list_before
+      changed_when: false
+      when: vg_space_insufficient | bool
+
+    - name: Save disk list
+      set_fact:
+        disks_before: "{{ disk_list_before.stdout_lines }}"
+      when: vg_space_insufficient | bool
+
